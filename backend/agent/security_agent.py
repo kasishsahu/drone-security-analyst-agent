@@ -1,8 +1,8 @@
 
+import os
 
 from backend.simulation.video import generate_video_frames
 from backend.simulation.telemetry import generate_telemetry
-
 from backend.vision.analyzer import analyze_frame
 
 from backend.database.db import (
@@ -13,22 +13,22 @@ from backend.database.db import (
     get_connection
 )
 
-from backend.database.vector_store import (
-    index_video_frames,
-    search_similar_frames
-)
-
 from backend.alerts.rules import evaluate_security_rules
-
 from backend.agent.gemini_summary import generate_security_summary
+
+
+# Enable vector search locally by default.
+# Set ENABLE_VECTOR_SEARCH=false on Render to reduce memory usage.
+ENABLE_VECTOR_SEARCH = (
+    os.getenv("ENABLE_VECTOR_SEARCH", "true").lower() == "true"
+)
 
 
 def run_security_agent():
 
-    # Step 1: Initialize database
     initialize_database()
 
-    # Step 2: Clear previous demo records
+    # Clear previous demo records
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -39,7 +39,6 @@ def run_security_agent():
     connection.commit()
     connection.close()
 
-    # Step 3: Generate simulated video frames
     frames = generate_video_frames()
 
     all_alerts = []
@@ -48,38 +47,31 @@ def run_security_agent():
 
     vehicle_entry_count = 0
 
-    # Step 4: Process every video frame
+    # Process every simulated video frame
     for frame in frames:
 
-        # Generate telemetry synchronized with video timestamp
         telemetry = generate_telemetry(
             timestamp=frame["timestamp"]
         )
 
         telemetry_records.append(telemetry)
 
-        # Save telemetry in SQLite
         save_telemetry(telemetry, frame["frame_id"])
 
-        # Analyze video frame
         analyzed_frame = analyze_frame(frame)
 
-        # Attach telemetry to analyzed frame
         analyzed_frame["telemetry"] = telemetry
 
         analyzed_frames.append(analyzed_frame)
 
-        # Store analyzed frame
         save_frame(analyzed_frame)
 
-        # Count vehicle entries
         if (
             "blue Ford F150" in analyzed_frame["objects"]
             and "entry" in analyzed_frame["activities"]
         ):
             vehicle_entry_count += 1
 
-        # Evaluate security rules
         alerts = evaluate_security_rules(analyzed_frame)
 
         for alert in alerts:
@@ -87,10 +79,15 @@ def run_security_agent():
 
         all_alerts.extend(alerts)
 
-    # Step 5: Index video frames in ChromaDB
-    index_video_frames()
+    # Index frames only when vector search is enabled
+    if ENABLE_VECTOR_SEARCH:
+        print("\nIndexing frames in ChromaDB...")
+        from backend.database.vector_store import index_video_frames
+        index_video_frames()
+    else:
+        print("\nVector search disabled. Skipping ChromaDB indexing.")
 
-    # Step 6: Print security report
+    # Print security report
     print("\n========== SECURITY AGENT REPORT ==========")
 
     print(f"Total frames processed: {len(frames)}")
@@ -108,7 +105,7 @@ def run_security_agent():
     for alert in all_alerts:
         print(alert)
 
-    # Step 7: Generate Gemini AI summary
+    # Generate Gemini AI summary
     print("\n========== AI-GENERATED SECURITY SUMMARY ==========")
 
     summary = generate_security_summary(
@@ -120,6 +117,12 @@ def run_security_agent():
 
 
 def ask_security_agent(question):
+
+    if not ENABLE_VECTOR_SEARCH:
+        print("Vector search is disabled.")
+        return
+
+    from backend.database.vector_store import search_similar_frames
 
     print(f"\nSecurity question: {question}")
 
@@ -142,8 +145,9 @@ if __name__ == "__main__":
 
     run_security_agent()
 
-    print("\n========== SECURITY AGENT SEARCH ==========")
+    if ENABLE_VECTOR_SEARCH:
+        print("\n========== SECURITY AGENT SEARCH ==========")
 
-    ask_security_agent(
-        "Was anyone standing near the gate at night?"
-    )
+        ask_security_agent(
+            "Was anyone standing near the gate at night?"
+        )

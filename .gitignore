@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment variables
+.env
+.env.*
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Database and generated data
+data/*.db
+data/chroma_db/
+data/extracted_frames/
+
+# IDE
+.vscode/
+.idea/

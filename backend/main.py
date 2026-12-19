@@ -436,4 +436,3 @@ def search_time(timestamp: str = Query(..., min_length=4)):
             for row in rows
         ]
     }
-```

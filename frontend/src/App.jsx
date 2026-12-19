@@ -26,7 +26,7 @@ import {
 
 import "./App.css";
 
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = "https://drone-security-analyst-agent-mo5r.onrender.com";
 
 function App() {
   const [frames, setFrames] = useState([]);

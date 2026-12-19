@@ -1,7 +1,5 @@
-
-
-
 import json
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Query, HTTPException
@@ -21,16 +19,30 @@ from backend.database.db import (
 from backend.agent.gemini_summary import generate_security_summary
 
 
-# Project paths
+# --------------------------------------------------
+# LOGGING CONFIGURATION
+# --------------------------------------------------
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+# --------------------------------------------------
+# PROJECT PATHS
+# --------------------------------------------------
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 VIDEO_PATH = BASE_DIR / "data" / "sample_drone.mp4"
 
 EXTRACTED_FRAMES_DIR = BASE_DIR / "data" / "extracted_frames"
 
-# Create extracted frames directory if it doesn't exist
 EXTRACTED_FRAMES_DIR.mkdir(parents=True, exist_ok=True)
 
+
+# --------------------------------------------------
+# FASTAPI APPLICATION
+# --------------------------------------------------
 
 app = FastAPI(
     title="Drone Security Analyst Agent",
@@ -39,7 +51,9 @@ app = FastAPI(
 )
 
 
-# Allow React frontend to communicate with FastAPI
+# --------------------------------------------------
+# CORS CONFIGURATION
+# --------------------------------------------------
 
 app.add_middleware(
     CORSMiddleware,
@@ -54,7 +68,10 @@ app.add_middleware(
 )
 
 
-# Serve extracted images through FastAPI
+# --------------------------------------------------
+# STATIC FRAME SERVING
+# --------------------------------------------------
+
 app.mount(
     "/extracted-frames",
     StaticFiles(directory=str(EXTRACTED_FRAMES_DIR)),
@@ -123,7 +140,6 @@ def get_extracted_video_frames():
     for index, image_path in enumerate(image_files):
 
         frame_id = index + 1
-
         timestamp_seconds = index * 2
 
         frames.append({
@@ -147,27 +163,44 @@ def get_extracted_video_frames():
 @app.post("/run-agent")
 def run_agent():
 
-    from backend.agent.security_agent import run_security_agent
+    try:
 
-    run_security_agent()
+        logger.info("Starting security agent...")
 
-    alerts = get_all_alerts()
+        from backend.agent.security_agent import run_security_agent
 
-    return {
-        "message": "Security analysis completed successfully",
-        "total_alerts": len(alerts),
-        "alerts": [
-            {
-                "alert_id": row[0],
-                "alert_type": row[1],
-                "severity": row[2],
-                "message": row[3],
-                "frame_id": row[4],
-                "timestamp": row[5]
-            }
-            for row in alerts
-        ]
-    }
+        logger.info("Security agent imported successfully.")
+
+        run_security_agent()
+
+        logger.info("Security agent execution completed.")
+
+        alerts = get_all_alerts()
+
+        return {
+            "message": "Security analysis completed successfully",
+            "total_alerts": len(alerts),
+            "alerts": [
+                {
+                    "alert_id": row[0],
+                    "alert_type": row[1],
+                    "severity": row[2],
+                    "message": row[3],
+                    "frame_id": row[4],
+                    "timestamp": row[5]
+                }
+                for row in alerts
+            ]
+        }
+
+    except Exception:
+
+        logger.exception("Security agent execution failed.")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Security agent execution failed. Check Render logs."
+        )
 
 
 # --------------------------------------------------
@@ -266,7 +299,7 @@ def get_alerts():
 
 
 # --------------------------------------------------
-# VIDEO FRAME RECORDS (EXISTING SIMULATED FRAMES)
+# VIDEO FRAME RECORDS
 # --------------------------------------------------
 
 @app.get("/frames")
@@ -403,3 +436,4 @@ def search_time(timestamp: str = Query(..., min_length=4)):
             for row in rows
         ]
     }
+```
